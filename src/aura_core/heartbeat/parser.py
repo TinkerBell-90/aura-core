@@ -50,7 +50,7 @@ _TASK = re.compile(r"^-\s+\[[xX\s]*\]\s+`([^`]+)`\s+--\s+(.+)$")
 _TASK_CANDIDATE = re.compile(r"^-\s+\[[xX\s]*\]\s+`")
 _HEADING = re.compile(r"^#{1,6}(?:\s|$)")
 _SCHEDULE_HEADING = re.compile(r"^#{1,6}\s+(Every|Daily|Weekly|On)\b", re.I)
-_TIMEOUT = re.compile(r"\[timeout:(\d+)\]")
+_TIMEOUT = re.compile(r"\[timeout:([^\]]*)\]")
 _DEPENDS = re.compile(r"\[depends:([^\]]+)\]")
 _ID = re.compile(r"\[id:([A-Za-z0-9_.-]+)\]")
 _CATCHUP = re.compile(r"\[catchup:([^\]]*)\]")
@@ -133,7 +133,13 @@ def parse_text(text: str) -> ParsedTasks:
       continue
 
     flags = annotation_prefix(description)
-    timeout = _TIMEOUT.search(flags)
+    timeout_seconds = DEFAULT_TIMEOUT
+    if found := _TIMEOUT.search(flags):
+      value = found.group(1).strip()
+      if _SECONDS.fullmatch(value) and int(value) >= 1:
+        timeout_seconds = int(value)
+      else:  # [timeout:0] would kill the task at once, [timeout:abc] was silently ignored (review of 19/11)
+        tasks.errors.append(f"invalid timeout (whole seconds, 1 or more), default {DEFAULT_TIMEOUT}s kept: {command}")
     depends = _DEPENDS.search(flags)
     custom_id = _ID.search(flags)
     task_id = custom_id.group(1) if custom_id else stable_task_id(command)
@@ -166,19 +172,28 @@ def parse_text(text: str) -> ParsedTasks:
       daily_hour=schedule.get("hour"),
       daily_minute=schedule.get("minute"),
       weekly_day=schedule.get("weekday"),
-      timeout=int(timeout.group(1)) if timeout else DEFAULT_TIMEOUT,
+      timeout=timeout_seconds,
       depends_on=depends_on,
       task_id=task_id,
       catchup=catchup,
       adaptive=adaptive,
     ))
 
-  # The same command may appear under two schedules: keep ids stable but jobs distinct.
+  # The same command may appear under two schedules: keep ids stable but jobs distinct. A suffixed id never collides
+  # with an id written by hand (`[id:a-2]`): the suffix moves on to the next free number.
+  taken = {t.task_id for t in tasks}
   counts: dict[str, int] = {}
+  seen: set[str] = set()
   for task in tasks:
-    counts[task.task_id] = counts.get(task.task_id, 0) + 1
-    if counts[task.task_id] > 1:
-      task.task_id = f"{task.task_id}-{counts[task.task_id]}"
+    if task.task_id in seen:
+      base = task.task_id
+      n = counts.get(base, 1)
+      while f"{base}-{n + 1}" in taken:
+        n += 1
+      counts[base] = n + 1
+      task.task_id = f"{base}-{n + 1}"
+      taken.add(task.task_id)
+    seen.add(task.task_id)
   # A [depends:x] that names no task is skipped at every run, forever and silently (review of 18/10): report it.
   # It is an error like the others, so `list` and `init` exit 1 and the runner prints it at each reload.
   known = {t.task_id for t in tasks} | {command_stem(t.command) for t in tasks}

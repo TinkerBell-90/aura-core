@@ -146,3 +146,19 @@ def test_dependency_without_target_is_reported():
   assert len(tasks) == 3  # still scheduled: the runner gates it, the file author is told
   assert [e for e in tasks.errors if "dependency target not found" in e] == [
     "dependency target not found: [depends:nothing-like-this] in python3 /x/sync.py"]
+
+
+def test_timeout_zero_and_bad_suffix_are_refused_with_default_kept():
+  for bad in ("[timeout:0]", "[timeout:abc]", "[timeout:30s]", "[timeout:]", "[timeout:-5]"):
+    tasks = parse_text(f"## Every 1 hour\n- [ ] `echo a` -- {bad} x\n")
+    assert len(tasks) == 1 and tasks[0].timeout == 120, bad
+    assert any("invalid timeout" in e for e in tasks.errors), bad
+  ok = parse_text("## Every 1 hour\n- [ ] `echo a` -- [timeout:45] x\n")
+  assert ok[0].timeout == 45 and not ok.errors
+
+
+def test_suffixed_duplicate_id_never_collides_with_a_hand_written_id():
+  text = ("## Every 1 hour\n- [ ] `echo a` -- [id:x] one\n- [ ] `echo b` -- [id:x] two\n- [ ] `echo c` -- [id:x-2] three\n"
+          "- [ ] `echo d` -- [id:x] four\n")
+  ids = [t.task_id for t in parse_text(text)]
+  assert len(ids) == len(set(ids)) == 4 and ids[0] == "x" and ids[2] == "x-2"
