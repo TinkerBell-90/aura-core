@@ -27,6 +27,7 @@ Statuses recorded per run:
 """
 
 import contextlib
+import hashlib
 import os
 import signal
 import sqlite3
@@ -87,6 +88,8 @@ class RunHistory:
       conn.execute("""CREATE TABLE IF NOT EXISTS task_adaptive (
         task_id TEXT PRIMARY KEY, fingerprint TEXT, unchanged INTEGER NOT NULL, skip_until REAL NOT NULL
       )""")
+      if "config" not in {r[1] for r in conn.execute("PRAGMA table_info(task_adaptive)")}:
+        conn.execute("ALTER TABLE task_adaptive ADD COLUMN config TEXT")
 
   @contextlib.contextmanager
   def _connect(self):
@@ -124,19 +127,25 @@ class RunHistory:
         (task_id, since.isoformat(timespec="seconds"))).fetchone()
     return row is not None
 
-  def adaptive_state(self, task_id: str) -> tuple[str | None, int, float] | None:
-    """(output fingerprint, repeats in a row, epoch time until which scheduled runs are skipped)."""
-    with self._connect() as conn:
-      row = conn.execute("SELECT fingerprint, unchanged, skip_until FROM task_adaptive WHERE task_id = ?",
-                         (task_id,)).fetchone()
-    return tuple(row) if row else None
+  def adaptive_state(self, task_id: str, config: str | None = None) -> tuple[str | None, int, float] | None:
+    """(output fingerprint, repeats in a row, epoch time until which scheduled runs are skipped).
 
-  def save_adaptive(self, task_id: str, fingerprint: str | None, unchanged: int, skip_until: float) -> None:
+    With `config`, a state saved under another configuration (command, schedule or cap edited) is ignored;
+    a state saved before the column existed (NULL) is kept."""
     with self._connect() as conn:
-      conn.execute("INSERT INTO task_adaptive(task_id, fingerprint, unchanged, skip_until) VALUES (?,?,?,?) "
+      row = conn.execute("SELECT fingerprint, unchanged, skip_until, config FROM task_adaptive WHERE task_id = ?",
+                         (task_id,)).fetchone()
+    if not row or (config is not None and row[3] not in (None, config)):
+      return None
+    return tuple(row[:3])
+
+  def save_adaptive(self, task_id: str, fingerprint: str | None, unchanged: int, skip_until: float,
+                    config: str | None = None) -> None:
+    with self._connect() as conn:
+      conn.execute("INSERT INTO task_adaptive(task_id, fingerprint, unchanged, skip_until, config) VALUES (?,?,?,?,?) "
                    "ON CONFLICT(task_id) DO UPDATE SET fingerprint = excluded.fingerprint, "
-                   "unchanged = excluded.unchanged, skip_until = excluded.skip_until",
-                   (task_id, fingerprint, unchanged, skip_until))
+                   "unchanged = excluded.unchanged, skip_until = excluded.skip_until, config = excluded.config",
+                   (task_id, fingerprint, unchanged, skip_until, config))
 
   def recent(self, limit: int = 20) -> list[dict]:
     with self._connect() as conn:
@@ -212,18 +221,21 @@ def execute_task(task: ScheduledTask, history: RunHistory, *, allow_tokens: bool
   started = datetime.now()
   t0 = time.monotonic()
 
+  # An edited command, schedule or cap must not inherit the old skip window (review of 19/11, F1).
+  config = hashlib.sha256(f"{task.command}\0{task.schedule_value}\0{task.adaptive}".encode()).hexdigest()[:16]
+
   def finish(status: str, code: int | None, output: str) -> RunResult:
     result = RunResult(task.task_id, status, code, round(time.monotonic() - t0, 3), masked_tail(output))
     history.record(task, started, result)
     # The adaptive state keeps only a SHA-256 of the whole raw output, never the text: masked, a rotated
     # secret would look like an unchanged output.
     if task.adaptive and not status.startswith("skipped"):
-      history.save_adaptive(task.task_id, *next_state(task, adaptive, status == "ok", output, time.time()))
+      history.save_adaptive(task.task_id, *next_state(task, adaptive, status == "ok", output, time.time()), config)
     return result
 
   if task.uses_tokens and not allow_tokens:
     return finish("skipped_tokens", None, "task is marked [tokens]; run with --allow-tokens to include it")
-  adaptive = history.adaptive_state(task.task_id) if task.adaptive else None
+  adaptive = history.adaptive_state(task.task_id, config) if task.adaptive else None
   if scheduled and adaptive and time.time() < adaptive[2]:
     until = datetime.fromtimestamp(adaptive[2]).strftime("%Y-%m-%d %H:%M")
     return finish("skipped_adaptive", None, f"same output {adaptive[1]} times in a row: running every "

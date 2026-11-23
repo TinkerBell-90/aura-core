@@ -114,3 +114,15 @@ def test_without_the_annotation_nothing_is_tracked(tmp_path, history):
   task = parse_text(f"## Every 1 hour\n- [ ] `cat {state}` -- [local] x\n")[0]
   statuses = {execute_task(task, history, scheduled=True).status for _ in range(ADAPTIVE_STREAK + 2)}
   assert statuses == {"ok"} and history.adaptive_state(task.task_id) is None
+
+
+def test_an_edited_task_does_not_inherit_the_old_skip_window(tmp_path, history):
+  # Review of 19/11, F1: same [id], new command or lower cap, the old `skip_until` kept the new line silent.
+  def line(command, cap):
+    return parse_text(f"## Every 1 hour\n- [ ] `{command}` -- [id:w] [local] [adaptive:{cap}] x\n")[0]
+  old = line("echo same", 8)
+  for _ in range(ADAPTIVE_STREAK + 1):
+    execute_task(old, history, scheduled=True)
+  assert execute_task(old, history, scheduled=True).status == "skipped_adaptive"
+  assert execute_task(line("echo changed", 8), history, scheduled=True).status == "ok"
+  assert execute_task(line("echo changed", 2), history, scheduled=True).status == "ok"  # cap edited
