@@ -387,3 +387,11 @@ def test_search_fts_raises_on_a_locked_database_but_not_on_a_bad_match(store):
   store._conn = Broken('fts5: syntax error near "x"')
   assert store.search_fts("ferry") == []
   store._conn = real  # the fixture closes the real connection
+
+
+def test_upsert_with_a_bad_dimension_in_the_batch_stores_nothing(store):
+  good = {"id": "g", "source": "s", "type": "topic", "content": "fine", "embedding": EMB.embed(["fine"])[0]}
+  bad = {"id": "b", "source": "s", "type": "topic", "content": "short", "embedding": [0.1, 0.2]}
+  with pytest.raises(ValueError):
+    store.upsert([good, bad])
+  assert store.count() == 0

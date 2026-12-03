@@ -197,3 +197,10 @@ def test_cli_reports_an_unavailable_rerank_and_exits_1(monkeypatch, capsys):
 def test_rerank_without_vectors_exits_1(capsys):
   assert bench.main(["--embedder", "lexical", "--rerank", "--json"]) == 1
   assert "--rerank ignored" in capsys.readouterr().err
+
+
+def test_a_gold_document_past_top_k_counts_as_a_miss():
+  from aura_core.eval.bench import TOP_K, first_gold_rank
+  ids = [f"d{i}" for i in range(TOP_K + 1)]
+  assert first_gold_rank(ids, [ids[TOP_K - 1]]) == TOP_K
+  assert first_gold_rank(ids, [ids[TOP_K]]) is None

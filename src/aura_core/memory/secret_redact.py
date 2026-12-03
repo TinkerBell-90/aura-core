@@ -65,9 +65,12 @@ _PEM = re.compile(
 _PREFIXED = re.compile(
   r"\b(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}"
   r"|xox[abprs]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{30,}"
+  r"|glpat-[A-Za-z0-9_-]{20,}|npm_[A-Za-z0-9]{30,}|sk_(?:live|test)_[A-Za-z0-9]{16,}"
   r"|eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,})\b"
 )
 _BEARER = re.compile(r"(?i)(?P<key>\bBearer\s+)(?P<val>[A-Za-z0-9._~+/=-]{12,})")
+# `Authorization: Basic dXNlcjpwYXNz`, `Token ...`, `Digest ...`: Bearer was the only scheme masked (review of 03/12).
+_AUTH_SCHEME = re.compile(r"(?i)(?P<key>\bAuthorization\s*:\s*(?:Basic|Token|Digest)\s+)(?P<val>[A-Za-z0-9._~+/=-]{12,})")
 # The scheme starts where a name would (see _ASSIGNMENT_KEY): from every `\b` of `-a-a-a...`, it was quadratic.
 _URL_CREDENTIAL = re.compile(
   r"(?P<key>(?<!\w)(?<![A-Za-z0-9][+.-])[A-Za-z][A-Za-z0-9+.-]*://[^\s:/@'\"]+:)(?P<val>[^\s@/'\"]+)(?=@)"
@@ -249,6 +252,7 @@ def redact(text: str) -> str:
   text = _PEM.sub(MARK, text)
   text = _PREFIXED.sub(MARK, text)
   text = _BEARER.sub(lambda m: m.group("key") + MARK, text)
+  text = _AUTH_SCHEME.sub(lambda m: m.group("key") + MARK, text)
   text = _URL_CREDENTIAL.sub(lambda m: m.group("key") + MARK, text)
   text = _GLUED_ENV.sub(_mask_glued_env, text)
   for form in _COMMAND_FORMS:

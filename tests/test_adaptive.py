@@ -126,3 +126,24 @@ def test_an_edited_task_does_not_inherit_the_old_skip_window(tmp_path, history):
   assert execute_task(old, history, scheduled=True).status == "skipped_adaptive"
   assert execute_task(line("echo changed", 8), history, scheduled=True).status == "ok"
   assert execute_task(line("echo changed", 2), history, scheduled=True).status == "ok"  # cap edited
+
+
+def test_a_timeout_restores_the_cadence(tmp_path, history):
+  task, _ = _watcher(tmp_path)
+  for _ in range(ADAPTIVE_STREAK + 1):
+    execute_task(task, history, scheduled=True)
+  assert history.adaptive_state(task.task_id)[2] > time.time()
+  slow = parse_text(f"## Every 1 hour\n- [ ] `sleep 30` -- [id:{task.task_id.split(':')[-1]}] [timeout:1] [local] [adaptive:4] x\n")[0]
+  history.save_adaptive(slow.task_id, "f", ADAPTIVE_STREAK, time.time() - 1)  # window over: the run happens
+  assert execute_task(slow, history, scheduled=True).status == "timeout"
+  assert history.adaptive_state(slow.task_id)[1:] == (0, 0.0)
+
+
+def test_a_shorter_schedule_does_not_inherit_the_skip_window(tmp_path, history):
+  def line(schedule):
+    return parse_text(f"## {schedule}\n- [ ] `echo same` -- [id:w2] [local] [adaptive:8] x\n")[0]
+  hourly = line("Every 1 hour")
+  for _ in range(ADAPTIVE_STREAK + 1):
+    execute_task(hourly, history, scheduled=True)
+  assert execute_task(hourly, history, scheduled=True).status == "skipped_adaptive"
+  assert execute_task(line("Every 5 minutes"), history, scheduled=True).status == "ok"

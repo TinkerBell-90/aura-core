@@ -282,3 +282,37 @@ def test_the_vector_side_is_the_store_search_and_rrf_is_shared(db):
   # An Embedder object is accepted too: it used to raise inside, and the vector side was dropped in silence.
   assert semantic_rows(db, "lifejackets stored on deck", EMB, ("topic", "note"), timing) == expected
   assert semantic_rows(db, "lifejackets stored on deck", EMB, (), {}) == []  # no type asked, nothing returned
+
+
+def test_an_embedder_that_raises_leaves_the_keyword_side_and_flags_the_fallback(db):
+  def broken(_text):
+    raise RuntimeError("model gone")
+  timing: dict = {}
+  assert semantic_rows(db, "ferry timetable", broken, ["topic"], timing) == []
+  assert timing["embed_fallback"] is True
+  assert prompt_selection("ferry timetable weekday departures", "s1", db=db, embedder=broken)
+
+
+def test_purge_drops_old_sessions_and_keeps_the_current_one(db):
+  seen = {f"old{i}": {1} for i in range(81)}
+  prompt_selection("ferry timetable weekday departures", "now", db=db, seen=seen)
+  assert list(seen) == ["now"] and len(seen["now"]) == 1
+
+
+def test_the_best_ranked_extract_comes_first_and_limit_cuts_the_tail(tmp_path, monkeypatch):
+  from aura_core.memory import retrieval
+  path = tmp_path / "rrf.db"
+  store = SqliteVecStore(path, dim=EMB.dim)
+  store.add_documents([
+    {"id": "a", "content": "harbor crane maintenance schedule notes", "source": "a.md"},
+    {"id": "b", "content": "harbor crane notes", "source": "b.md"},
+    {"id": "c", "content": "harbor crane maintenance schedule", "source": "c.md"},
+  ], EMB, type_="topic")
+  rowid = {r["source"]: r["rowid"] for r in store._connect().execute("SELECT rowid, source FROM chunks")}
+  store.close()
+  sem = [(rowid[s], "topic", s, "x") for s in ("c.md", "a.md", "b.md")]
+  monkeypatch.setattr(retrieval, "semantic_rows", lambda *a, **k: sem)
+  prompt = "harbor crane maintenance schedule"
+  # c is first on the semantic side and holds every query word: it must lead the fused order.
+  assert [p[2] for p in prompt_selection(prompt, "s", db=path, limit=1)] == ["c.md"]
+  assert [p[2] for p in prompt_selection(prompt, "s2", db=path, limit=3)][0] == "c.md"

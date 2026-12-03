@@ -396,3 +396,20 @@ def test_the_command_column_of_the_history_is_masked_but_the_command_still_runs(
   assert result.status == "ok" and pw in out.read_text()  # the real command ran with the real value
   stored = history.recent()[0]["command"]
   assert pw not in stored and MARK in stored
+
+
+def test_timeout_really_kills_the_children(history, tmp_path, monkeypatch):
+  monkeypatch.setattr(runner_module, "KILL_DRAIN_SECONDS", 0.2)
+  pidfile = tmp_path / "child.pid"
+  task = one(f"- [ ] `sh -c 'sleep 30 & echo $! > {pidfile}; wait'` -- [timeout:1] children")
+  assert execute_task(task, history).status == "timeout"
+  pid = int(pidfile.read_text())
+  deadline = time.monotonic() + 3
+  while time.monotonic() < deadline:
+    try:
+      import os
+      os.kill(pid, 0)
+    except ProcessLookupError:
+      return
+    time.sleep(0.1)
+  raise AssertionError(f"child {pid} survived the timeout")

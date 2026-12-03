@@ -214,3 +214,16 @@ def test_only_usage_counters_keep_a_number_under_tokens():
     assert not secret_field(name, 4096), name
   for name in ("access_tokens", "refresh_tokens", "auth_tokens", "api_tokens"):
     assert secret_field(name, 123456789012), name
+
+
+def test_more_vendor_prefixes_and_authorization_schemes_are_masked():
+  for token in (_fake("glpat-", "A1b2C3d4E5f6G7h8I9j0"), _fake("npm_", "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6"),
+                _fake("sk_live_", "A1b2C3d4E5f6G7h8I9j0")):
+    out = redact(f"value is {token} here")
+    assert token not in out and MARK in out
+  for scheme, value in (("Basic", _fake("dXNlcjpw", "YXNzd29yZA==")), ("Token", _fake("abc123", "def456ghi789")),
+                        ("Digest", _fake("a1b2c3d4", "e5f6a7b8c9"))):
+    out = redact(f"Authorization: {scheme} {value}")
+    assert value not in out and out == f"Authorization: {scheme} {MARK}", out
+  assert redact(redact("Authorization: Basic " + _fake("dXNlcjpw", "YXNzd29yZA=="))) == f"Authorization: Basic {MARK}"  # idempotent
+  assert redact("Authorization: Basic auth is required here") == "Authorization: Basic auth is required here"
