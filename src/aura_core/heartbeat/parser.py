@@ -52,7 +52,8 @@ _HEADING = re.compile(r"^#{1,6}(?:\s|$)")
 _SCHEDULE_HEADING = re.compile(r"^#{1,6}\s+(Every|Daily|Weekly|On)\b", re.I)
 _TIMEOUT = re.compile(r"\[timeout:([^\]]*)\]")
 _DEPENDS = re.compile(r"\[depends:([^\]]+)\]")
-_ID = re.compile(r"\[id:([A-Za-z0-9_.-]+)\]")
+_ID = re.compile(r"\[id:([^\]]*)\]")
+_ID_VALID = re.compile(r"[A-Za-z0-9_.-]+")
 _CATCHUP = re.compile(r"\[catchup:([^\]]*)\]")
 _ADAPTIVE = re.compile(r"\[adaptive:([^\]]*)\]")
 _SECONDS = re.compile(r"[0-9]{1,6}")
@@ -142,7 +143,12 @@ def parse_text(text: str) -> ParsedTasks:
         tasks.errors.append(f"invalid timeout (whole seconds, 1 or more), default {DEFAULT_TIMEOUT}s kept: {command}")
     depends = _DEPENDS.search(flags)
     custom_id = _ID.search(flags)
-    task_id = custom_id.group(1) if custom_id else stable_task_id(command)
+    task_id = stable_task_id(command)
+    if custom_id:
+      if _ID_VALID.fullmatch(custom_id.group(1)):
+        task_id = custom_id.group(1)
+      else:  # [id:foo bar] / [id:] used to be ignored without a word (review of 19/11)
+        tasks.errors.append(f"invalid id (letters, digits, _ . - only), stable id kept: {command}")
     depends_on = depends.group(1).strip() if depends else None
     if depends_on in {task_id, command_stem(command)}:
       tasks.errors.append(f"self-dependency refused: {command}")

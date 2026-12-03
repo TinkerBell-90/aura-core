@@ -162,3 +162,10 @@ def test_suffixed_duplicate_id_never_collides_with_a_hand_written_id():
           "- [ ] `echo d` -- [id:x] four\n")
   ids = [t.task_id for t in parse_text(text)]
   assert len(ids) == len(set(ids)) == 4 and ids[0] == "x" and ids[2] == "x-2"
+
+
+def test_invalid_id_is_reported_and_the_stable_id_kept():
+  tasks = parse_text("## Every 1 hour\n- [ ] `echo a` -- [id:foo bar] x\n- [ ] `echo b` -- [id:] y\n- [ ] `echo c` -- [id:ok-1.2_x] z\n")
+  assert [t.task_id for t in tasks][2] == "ok-1.2_x"
+  assert tasks[0].task_id == stable_task_id("echo a") and tasks[1].task_id == stable_task_id("echo b")
+  assert sum("invalid id" in e for e in tasks.errors) == 2

@@ -386,3 +386,13 @@ def test_cli_list_once_history(tmp_path, capsys):
   out = capsys.readouterr().out
   assert "echo cli" in out and "ok" in out and "catchup=600s" in out
   assert cli_main(["-f", str(tmp_path / "missing.md"), "list"]) == 2
+
+
+def test_the_command_column_of_the_history_is_masked_but_the_command_still_runs(history, tmp_path):
+  pw = _fake("Xq7pL2", "wzR9kT4m")
+  out = tmp_path / "o.txt"
+  task = one(f"- [ ] `echo password={pw} > {out}` -- [local] token on the command line")
+  result = execute_task(task, history)
+  assert result.status == "ok" and pw in out.read_text()  # the real command ran with the real value
+  stored = history.recent()[0]["command"]
+  assert pw not in stored and MARK in stored

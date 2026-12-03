@@ -353,3 +353,37 @@ def test_null_metadata_reads_back_as_a_dict(store):
   assert all(h["metadata"] == {} for h in store.search_fts("ferry", k=5))
   q = "ferry"
   assert {h["id"] for h in store.search_hybrid(EMB.embed([q])[0], q, k=5)} == {"n", "l"}
+
+
+# --- review of 19/11 (36dbeee369) ---------------------------------------------------------------------------------
+
+def test_upsert_refuses_an_id_held_by_another_source_and_rolls_back(store):
+  store.upsert([{"id": "x", "source": "s1", "type": "topic", "content": "mine"}])
+  with pytest.raises(ValueError, match="another source"):
+    store.upsert([{"id": "ok", "source": "s2", "type": "topic", "content": "fine"},
+                  {"id": "x", "source": "s2", "type": "topic", "content": "stolen"}])
+  assert store.count() == 1  # the batch is rolled back, nothing moved
+  row = store._connect().execute("SELECT source, content FROM chunks WHERE id='x'").fetchone()
+  assert (row["source"], row["content"]) == ("s1", "mine")
+  store.upsert([{"id": "x", "source": "s1", "type": "topic", "content": "updated"}])  # same source: still an update
+  assert store._connect().execute("SELECT content FROM chunks WHERE id='x'").fetchone()["content"] == "updated"
+
+
+def test_search_fts_raises_on_a_locked_database_but_not_on_a_bad_match(store):
+  import sqlite3
+
+  class Broken:
+    def __init__(self, message):
+      self.message = message
+
+    def execute(self, *a, **k):
+      raise sqlite3.OperationalError(self.message)
+
+  store.upsert([{"id": "a", "source": "s", "type": "topic", "content": "ferry harbour"}])
+  real = store._conn
+  store._conn = Broken("database is locked")
+  with pytest.raises(sqlite3.OperationalError, match="locked"):
+    store.search_fts("ferry")
+  store._conn = Broken('fts5: syntax error near "x"')
+  assert store.search_fts("ferry") == []
+  store._conn = real  # the fixture closes the real connection

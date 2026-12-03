@@ -191,7 +191,8 @@ class SqliteVecStore:
     return clean(text) if self.redact_secrets else text
 
   def upsert(self, chunks: list[dict]) -> int:
-    """Insert or replace chunks.
+    """Insert or replace chunks. An id already held by a *different* source raises ValueError (whole batch rolled back)
+    instead of silently moving that chunk to the new source.
 
     Each chunk dict: id, source, type, content (required); embedding
     (optional list[float] of length `dim`), mtime, metadata, content_hash.
@@ -231,9 +232,12 @@ class SqliteVecStore:
                source = excluded.source, type = excluded.type, content = excluded.content,
                mtime = excluded.mtime, content_hash = excluded.content_hash,
                metadata = excluded.metadata
+             WHERE chunks.source = excluded.source
              RETURNING rowid""",
           (c["id"], c["source"], c["type"], content, c.get("mtime"), content_hash, meta_json),
         ).fetchone()
+        if row is None:  # the id is taken by another source: replacing it would move that source's chunk away
+          raise ValueError(f"chunk id {c['id']!r} already belongs to another source (batch rolled back)")
         conn.execute("DELETE FROM vec_chunks WHERE rowid = ?", (row["rowid"],))
         if emb is not None:
           conn.execute(
@@ -445,7 +449,10 @@ class SqliteVecStore:
     """
     try:
       rows = self._connect().execute(sql, [*params, k]).fetchall()
-    except sqlite3.OperationalError:
+    except sqlite3.OperationalError as e:
+      # Only a bad MATCH expression means "no result"; a locked or damaged database must not look like an empty memory.
+      if "fts5" not in str(e).lower() and "match" not in str(e).lower():
+        raise
       return []
     return [
       {"rowid": r["rowid"], "id": r["id"], "source": r["source"], "type": r["type"], "content": r["content"],

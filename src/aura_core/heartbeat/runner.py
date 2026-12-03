@@ -107,7 +107,7 @@ class RunHistory:
       conn.execute(
         "INSERT INTO task_runs(task_id, stem, command, started_at, duration_s, status, exit_code, output_tail) "
         "VALUES (?,?,?,?,?,?,?,?)",
-        (task.task_id, command_stem(task.command), task.command, started_at.isoformat(timespec="seconds"),
+        (task.task_id, command_stem(task.command), masked_command(task.command), started_at.isoformat(timespec="seconds"),
          result.duration_s, result.status, result.exit_code, result.output_tail),
       )
 
@@ -179,6 +179,15 @@ def _drain_after_kill(proc: subprocess.Popen) -> str:
     if proc.stdout:
       proc.stdout.close()
     return partial.decode(errors="replace") if isinstance(partial, bytes) else partial
+
+
+def masked_command(command: str) -> str:
+  """The command as stored in the run history: a token on the command line is masked like the output is.
+  The raw command is still what runs and what the job is keyed on; if masking fails nothing unmasked is stored."""
+  try:
+    return clean(command)
+  except Exception as exc:
+    return f"[command not kept: masking failed ({type(exc).__name__})]"
 
 
 def masked_tail(output: str) -> str:
