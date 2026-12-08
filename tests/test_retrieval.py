@@ -121,6 +121,18 @@ def test_index_files_old_notes_and_journals_need_both_sides(tmp_path):
   assert prompt_selection("lifejackets inspection", "s", db=path) == []
 
 
+def test_journal_and_old_note_found_by_both_sides_are_kept(tmp_path):
+  import time
+  path = _store(tmp_path, [
+    {"id": "1", "content": "Lifejackets inspection noted in the journal", "source": "2026-01-02.md"},
+    {"id": "2", "content": "Lifejackets inspection done last spring", "source": "old.md",
+     "mtime": time.time() - 200 * 86400},
+  ])
+  # semantic side AND >= 2 keywords: the age and journal rules do not apply
+  picked = prompt_selection("lifejackets inspection", "s", db=path, embedder=EMB)
+  assert sorted(p[2] for p in picked) == ["2026-01-02.md", "old.md"]
+
+
 def test_pinned_notes_do_not_age(tmp_path):
   import time
   path = _store(tmp_path, [
