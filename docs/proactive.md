@@ -1,5 +1,7 @@
 # Proactive signals
 
+> Update, December 2026: remeasured on 2026-12-14 over the 30 days from 2026-11-14, same state file, event log and scheduler history. The engine first saw 133 suggestions (63 low, 47 medium, 23 high); status now 58 resolved, 51 dismissed (40 of them after being turned into a backlog task, so "dismissed" no longer means "rejected"), 11 acknowledged, 8 new, 5 pushed with no reaction. 58 messages were pushed, covering 48 of them. 0 of 139 creation events were flagged for automatic execution. 228 analysis runs succeeded and 10 were skipped, mean 6 s, and the engine has 20 detectors. Everything below is still the 2026-10-05 measurement.
+
 Case study. The code described here is not in this repository; it stays in the private instance.
 
 Convention: every figure below comes from the origin private instance and was measured on 2026-10-05, over the 30 days from 2026-09-05 to 2026-10-05, unless another date is given.

@@ -1,5 +1,7 @@
 # Phone app, watch app and desktop mascot
 
+> Update, December 2026: the phone and watch repository (aura-android) remeasured on 2026-12-14 with the same method: 312 tracked files, 59 commits; Kotlin 184 files and 22,971 lines (phone 122 files and 17,146 lines, watch 62 and 5,825); Kotlin tests 58 files, 5,531 lines, 548 test annotations (phone 424, watch 124); TypeScript and JavaScript 31 files, 3,618 lines. The same script on the commit of 2026-10-05 gives back 119 files, 16,899 lines and 333 tests. The watch tests were run on 2026-12-14 (124 passed, 0 failed). The phone module's were not run, the last run is 2026-10-05. The desktop mascot, the bridge, the usage counters and the action log were not remeasured. Everything else below is still the 2026-10-05 measurement.
+
 Case study. The code described here is not in this repository; it stays in private repositories. No screenshots are included.
 
 Convention: every figure below comes from the origin private instance and was measured on 2026-10-05 unless another date is given. Line counts are physical lines in tracked files, node dependencies and build output excluded. Test counts are static counts of test annotations or `test_` functions, not a test run.

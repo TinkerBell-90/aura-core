@@ -1,5 +1,7 @@
 # A notes vault maintained by the assistant
 
+> Update, December 2026: remeasured on 2026-12-14 with the same file walk, claim check and health check. 5,304 Markdown files, 19.9 MB (Sessions 4,351, Outcomes 338, Daily 132, Logs 132, Projects 120, Todos 99, Journal 65, Reviews 42), 182 notes with generated sections (1,338 marker comments). Claim check of 2026-12-14 04:30: 235 notes scanned, 584 checkable claims, 0 findings. Health check: score 90 of 100, 0 broken links, 100 % of notes with frontmatter, 11 orphan notes, 4.2 links per note. The secret scan of the git history still reports findings (2 on 2026-12-14), so the history is still not clean. The failures below are dated and were not re-checked. Everything else below is still the 2026-10-05 measurement.
+
 Case study. The code described here is not in this repository; it stays in the private instance.
 
 Convention: every figure below comes from the origin private instance and was measured on 2026-10-05 unless another date is given. The "last 30 days" window is 2026-09-05 to 2026-10-05.
