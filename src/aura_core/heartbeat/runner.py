@@ -24,6 +24,10 @@ Statuses recorded per run:
   skipped_overlap     the previous run of the same task was still going
   skipped_adaptive    `[adaptive:N]`: the output has not changed for a while,
                       the task is running at a fraction of its cadence
+
+The runner also writes its own start and stop to a `runner_events` table. Runs
+due while it was stopped are not replayed, so this is what tells a quiet task
+from a runner that was down, and a start with no stop from a crash.
 """
 
 import contextlib
@@ -90,6 +94,9 @@ class RunHistory:
       )""")
       if "config" not in {r[1] for r in conn.execute("PRAGMA table_info(task_adaptive)")}:
         conn.execute("ALTER TABLE task_adaptive ADD COLUMN config TEXT")
+      conn.execute("""CREATE TABLE IF NOT EXISTS runner_events (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, event TEXT NOT NULL, pid INTEGER, detail TEXT
+      )""")
 
   @contextlib.contextmanager
   def _connect(self):
@@ -151,6 +158,18 @@ class RunHistory:
     with self._connect() as conn:
       conn.row_factory = sqlite3.Row
       rows = conn.execute("SELECT * FROM task_runs ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+    return [dict(r) for r in rows]
+
+  def record_event(self, event: str, detail: str = "") -> None:
+    """Runner start/stop. A start with no stop before the next start means the runner was killed."""
+    with self._connect() as conn:
+      conn.execute("INSERT INTO runner_events(at, event, pid, detail) VALUES (?,?,?,?)",
+                   (datetime.now().isoformat(timespec="seconds"), event, os.getpid(), detail))
+
+  def events(self, limit: int = 20) -> list[dict]:
+    with self._connect() as conn:
+      conn.row_factory = sqlite3.Row
+      rows = conn.execute("SELECT * FROM runner_events ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
     return [dict(r) for r in rows]
 
 
@@ -380,7 +399,29 @@ class HeartbeatRunner:
   def run(self) -> None:
     self.reload(first=True)
     self.scheduler.add_job(self.reload, IntervalTrigger(seconds=self.reload_seconds), id=RELOAD_JOB_ID)
+    # SIGTERM (systemd stop, kill) would end the process without running `finally`: turn it into SystemExit.
+    previous = None
+    if threading.current_thread() is threading.main_thread():
+      previous = signal.signal(signal.SIGTERM, _exit_on_sigterm)
+    self.history.record_event("start")
+    reason = ""
     try:
       self.scheduler.start()
-    except (KeyboardInterrupt, SystemExit):
-      pass
+    except KeyboardInterrupt:
+      reason = "interrupt"
+    except SystemExit as exc:
+      reason = "SIGTERM" if exc.code == SIGTERM_EXIT else "exit"
+    except BaseException as exc:
+      reason = type(exc).__name__
+      raise
+    finally:
+      self.history.record_event("stop", reason)
+      if previous is not None:
+        signal.signal(signal.SIGTERM, previous)
+
+
+SIGTERM_EXIT = 128 + signal.SIGTERM
+
+
+def _exit_on_sigterm(signum, frame) -> None:
+  raise SystemExit(SIGTERM_EXIT)

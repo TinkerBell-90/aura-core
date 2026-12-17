@@ -23,13 +23,17 @@ def main(argv: list[str] | None = None) -> int:
   sub.add_parser("once", help="run every task once now, in file order, then exit")
   run = sub.add_parser("run", help="start the scheduler (Ctrl-C to stop)")
   run.add_argument("--run-on-start", action="store_true", help="fire every task once right after start")
-  hist = sub.add_parser("history", help="show recent runs")
+  hist = sub.add_parser("history", help="show recent runs and runner starts/stops")
   hist.add_argument("-n", type=int, default=20)
   args = parser.parse_args(argv)
 
   if args.cmd == "history":
-    for r in RunHistory(args.db).recent(args.n):
-      print(f"{r['started_at']}  {r['status']:<18} {r['duration_s']:>7.2f}s  {r['task_id']}")
+    history = RunHistory(args.db)
+    lines = [(r["started_at"], f"{r['status']:<18} {r['duration_s']:>7.2f}s  {r['task_id']}")
+             for r in history.recent(args.n)]
+    lines += [(e["at"], f"runner {e['event']:<11} {'':>8}  {e['detail']}".rstrip()) for e in history.events(args.n)]
+    for at, line in sorted(lines, key=lambda x: x[0], reverse=True)[:args.n]:
+      print(f"{at}  {line}")
     return 0
 
   if args.cmd == "init":

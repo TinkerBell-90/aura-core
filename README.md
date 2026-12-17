@@ -108,6 +108,8 @@ Runs the scheduler drops while it is running are recorded too:
 - `skipped_overlap`: the previous run of the same task was still going.
 - `skipped_adaptive`: see `[adaptive:N]` below.
 
+Runs due while the runner was stopped leave no row, so the runner also writes its own `start` and `stop` (with the reason: `SIGTERM`, `interrupt`) to the same database, and `history` shows them between the runs. A gap with a stop before it was a planned stop; a `start` with no `stop` before it means the previous process was killed or the machine went down. In the private instance, the same trace over 8 to 17 December 2026 shows 11 planned restarts that left a gap of 1 to 93 seconds, under the 10 minute catch-up window, and one start with no stop, after a hard shutdown.
+
 `[timeout:N]` kills the whole process group. The runner also stops waiting after a short delay when a grandchild has left the group and still holds the output pipe: it used to block until that process exited, and with one instance per task every later run was lost.
 
 `[adaptive:N]` (2 to 32) is for watchers whose silence is the normal case, like a folder that rarely changes or a page checked for a new release. Once a task has succeeded with the same output 21 times in a row (a first run, then 20 repeats; ISO dates, times and spacing are ignored), it runs every other period, then one in four, down to one in N. The first different output or the first failure brings it back to its normal cadence, an empty output never counts as unchanged, and a run started by hand is never skipped. The cost is latency, since a change is only seen at the next real run. Do not use it for a check whose failure must show up within the period. In the private instance, 2 tasks out of 196 use it.

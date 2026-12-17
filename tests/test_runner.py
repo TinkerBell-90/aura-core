@@ -1,4 +1,6 @@
+import os
 import shutil
+import signal
 import time
 from datetime import datetime, timedelta, timezone
 
@@ -413,3 +415,41 @@ def test_timeout_really_kills_the_children(history, tmp_path, monkeypatch):
       return
     time.sleep(0.1)
   raise AssertionError(f"child {pid} survived the timeout")
+
+
+def test_the_runner_records_its_start_and_its_stop(tmp_path, history):
+  f = tmp_path / "HEARTBEAT.md"
+  f.write_text("## Every 1 hour\n- [ ] `echo a` -- x\n")
+  runner = HeartbeatRunner(f, history)
+
+  def interrupted():
+    raise KeyboardInterrupt
+
+  runner.scheduler.start = interrupted
+  runner.run()
+  assert [(e["event"], e["detail"]) for e in history.events()] == [("stop", "interrupt"), ("start", "")]
+
+
+def test_sigterm_still_records_the_stop_and_restores_the_handler(tmp_path, history):
+  f = tmp_path / "HEARTBEAT.md"
+  f.write_text("## Every 1 hour\n- [ ] `echo a` -- x\n")
+  runner = HeartbeatRunner(f, history)
+  before = signal.getsignal(signal.SIGTERM)
+
+  def killed():
+    os.kill(os.getpid(), signal.SIGTERM)
+    time.sleep(5)  # the handler raises SystemExit here, long before the end
+
+  runner.scheduler.start = killed
+  started = time.monotonic()
+  runner.run()
+  assert time.monotonic() - started < 4
+  assert history.events()[0]["event"] == "stop" and history.events()[0]["detail"] == "SIGTERM"
+  assert signal.getsignal(signal.SIGTERM) == before
+
+
+def test_cli_history_shows_the_runner_events(tmp_path, capsys):
+  db = tmp_path / "cli.db"
+  RunHistory(db).record_event("start")
+  assert cli_main(["--db", str(db), "history"]) == 0
+  assert "runner start" in capsys.readouterr().out
