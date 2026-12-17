@@ -12,7 +12,7 @@ This repo is a clean extraction, not the whole system. It has no history from th
 
 The benchmark is the part I care about most. In the original project it was used to test retrieval ideas that looked obvious on paper. Several did not beat the existing setup once measured, and were dropped. The lesson I kept: write the questions and the answers down first, then change the retrieval.
 
-Figures from the private instance (not reproducible from this repo, counted 2026-11-04): about 28.6k indexed chunks, hybrid BM25 + vector retrieval, 196 tasks scheduled from one markdown file.
+Figures from the private instance (not reproducible from this repo, counted 2026-12-17): about 54k indexed chunks, hybrid BM25 + vector retrieval, 250 tasks scheduled from one markdown file.
 
 ## Layout
 
@@ -112,7 +112,7 @@ Runs due while the runner was stopped leave no row, so the runner also writes it
 
 `[timeout:N]` kills the whole process group. The runner also stops waiting after a short delay when a grandchild has left the group and still holds the output pipe: it used to block until that process exited, and with one instance per task every later run was lost.
 
-`[adaptive:N]` (2 to 32) is for watchers whose silence is the normal case, like a folder that rarely changes or a page checked for a new release. Once a task has succeeded with the same output 21 times in a row (a first run, then 20 repeats; ISO dates, times and spacing are ignored), it runs every other period, then one in four, down to one in N. The first different output or the first failure brings it back to its normal cadence, an empty output never counts as unchanged, and a run started by hand is never skipped. The cost is latency, since a change is only seen at the next real run. Do not use it for a check whose failure must show up within the period. In the private instance, 2 tasks out of 196 use it.
+`[adaptive:N]` (2 to 32) is for watchers whose silence is the normal case, like a folder that rarely changes or a page checked for a new release. Once a task has succeeded with the same output 21 times in a row (a first run, then 20 repeats; ISO dates, times and spacing are ignored), it runs every other period, then one in four, down to one in N. The first different output or the first failure brings it back to its normal cadence, an empty output never counts as unchanged, and a run started by hand is never skipped. The cost is latency, since a change is only seen at the next real run. Do not use it for a check whose failure must show up within the period. In the private instance, 2 tasks out of 250 use it.
 
 ## Limits
 
