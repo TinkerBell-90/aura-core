@@ -126,6 +126,11 @@ def test_command_stem_and_ids_are_stable():
   assert command_stem("bash -c 'echo hi'") == "bash"
   assert command_stem("echo hi") == "echo"
   assert command_stem("") == "task"
+  # a leading assignment is not the program, and its value must not reach the id
+  assert command_stem("PGPASSWORD=s3cr3t psql -c 'select 1'") == "psql"
+  assert command_stem("A=1 env B=2 python3 /x/job.py") == "job"
+  assert command_stem("A=1") == "task"
+  assert "s3cr3t" not in stable_task_id("PGPASSWORD=s3cr3t psql")
   assert stable_task_id("echo hi") == stable_task_id("echo hi") != stable_task_id("echo ho")
 
 

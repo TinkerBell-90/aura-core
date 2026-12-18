@@ -14,6 +14,7 @@ CATCHUP_CRON = 3 * 3600
 MAX_CATCHUP = 86400
 
 _INTERPRETERS = {"bash", "sh", "zsh", "node", "ruby", "perl"}
+_ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
 
 
 def annotation_prefix(description: str) -> str:
@@ -28,12 +29,16 @@ def command_stem(command: str) -> str:
   """Name of the script or module a command runs, not of its interpreter.
 
   `python3 /x/backup.py --full` -> `backup`; `python -m pkg.mod` -> `mod`;
-  `echo hi` -> `echo`.
+  `echo hi` -> `echo`; `TOKEN=x env A=b psql` -> `psql`.
   """
   try:
     parts = shlex.split(command)
   except ValueError:
     parts = command.split()
+  # Leading `NAME=value` (and `env`) are not the program: the value is often a secret, and the stem
+  # ends up unmasked in the task id, the run history and `history`.
+  while parts and (parts[0] == "env" or _ASSIGNMENT.match(parts[0])):
+    parts = parts[1:]
   if not parts:
     return "task"
   runner = Path(parts[0]).stem
