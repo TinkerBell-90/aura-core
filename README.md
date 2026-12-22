@@ -125,12 +125,13 @@ Runs due while the runner was stopped leave no row, so the runner also writes it
 
 ## Beyond this repo
 
-Four other parts of the private system are documented as short case studies in [`docs/`](docs/README.md), with diagrams, design decisions, measured figures and failures:
+Five other parts of the private system are documented as short case studies in [`docs/`](docs/README.md), with diagrams, design decisions, measured figures and failures:
 
 - [Proactive signals](docs/proactive.md): suggestions and bubbles that speak first, and how they learn to stop.
 - [The nightly loop](docs/night-loop.md): autonomous overnight sessions with a review step that does not use a model.
 - [The notes vault](docs/vault.md): Markdown notes that scripts and sessions keep current.
 - [Phone app, watch app and desktop mascot](docs/mobile-and-mascot.md): three clients on one server.
+- [Local models](docs/local-models.md): what Gemma and Qwen do on a 16 GB card, and what stays with the cloud model.
 
 The code for these parts stays private. Nothing in `docs/` can be run from this repository, and every figure there is from the origin private instance with its measurement date.
 

@@ -1,6 +1,6 @@
 # Documentation: the parts of AURA that are not in this repository
 
-This repository contains three extracted components (hybrid memory, retrieval benchmark, markdown scheduler). The pages below describe four other parts of the private system they came from. They are case studies: no code, a diagram, the design decisions, what was measured, and what did not work.
+This repository contains three extracted components (hybrid memory, retrieval benchmark, markdown scheduler). The pages below describe five other parts of the private system they came from. They are case studies: no code, a diagram, the design decisions, what was measured, and what did not work.
 
 | Page | Subject |
 |---|---|
@@ -8,6 +8,7 @@ This repository contains three extracted components (hybrid memory, retrieval be
 | [night-loop.md](night-loop.md) | An autonomous overnight loop with a mandatory, model-free review step |
 | [vault.md](vault.md) | A Markdown notes vault that scripts and sessions keep up to date |
 | [mobile-and-mascot.md](mobile-and-mascot.md) | An Android app, a watch app and a desktop mascot on one server |
+| [local-models.md](local-models.md) | Gemma and Qwen on one 16 GB card: which tasks they keep, which they lost |
 
 ## How to read the numbers
 
@@ -38,3 +39,4 @@ What these numbers do not say: "success" means exit code 0, which is not the sam
 | It is reviewed before merge | 22 branches, 17 merged by the gate, 0 dropped; the gate checks parse and merge only | Review is mechanical, not semantic |
 | It keeps a vault up to date | 875 notes, 87 with generated sections, 1 finding in 187 checked claims | Generated parts yes, the hand-written rule is unmeasured |
 | It reaches the owner on the phone and desktop | 193 messages in 5 days from one user | Used, by one person |
+| Local models take over some of the work | 36 of 40 closed tasks accepted, 0.3 % of the cloud quota at stake | Works on short closed tasks, does not change the bill |
