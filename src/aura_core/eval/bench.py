@@ -51,15 +51,30 @@ def load_bundled() -> tuple[dict, dict]:
 
 
 def validate(corpus: dict, truth: dict) -> list[str]:
-  """Return problems in the ground truth (an unknown gold id makes a question unanswerable)."""
-  ids = {d["id"] for d in corpus["documents"]}
+  """Return problems in the corpus and ground truth: a missing field or a duplicate id would crash or skew the
+  run, an unknown gold id makes a question unanswerable."""
+  documents, questions = corpus.get("documents") or [], truth.get("questions") or []
   problems = []
-  if not truth.get("questions"):
+  if not documents:
+    problems.append("corpus has no document")
+  if not questions:
     problems.append("ground truth has no question: nothing to score")  # score() would divide by zero
-  for q in truth.get("questions", []):
-    if not q["relevant"]:
-      problems.append(f"{q['id']}: no relevant document")
-    problems += [f"{q['id']}: unknown document {r}" for r in q["relevant"] if r not in ids]
+  for label, items, fields in (("document", documents, ("id", "text")),
+                               ("question", questions, ("id", "question", "kind"))):
+    seen = set()
+    for i, item in enumerate(items, 1):
+      key = item.get("id")
+      name = key or f"{label} #{i}"
+      problems += [f"{name}: missing {f}" for f in fields if not item.get(f)]
+      if key and key in seen:
+        problems.append(f"{name}: duplicate {label} id")
+      seen.add(key)
+  ids = {d.get("id") for d in documents}
+  for i, q in enumerate(questions, 1):
+    name = q.get("id") or f"question #{i}"
+    if not q.get("relevant"):
+      problems.append(f"{name}: no relevant document")
+    problems += [f"{name}: unknown document {r}" for r in q.get("relevant") or [] if r not in ids]
   return problems
 
 

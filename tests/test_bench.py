@@ -31,6 +31,17 @@ def test_validation_catches_a_bad_gold_id(data):
     bench.run(corpus, bad)
 
 
+def test_validation_names_missing_fields_and_duplicate_ids():
+  corpus = {"documents": [{"id": "d1", "text": "a"}, {"id": "d1", "text": "b"}, {"id": "d2"}]}
+  question = {"id": "q1", "question": "?", "relevant": ["d1"], "kind": "k"}
+  truth = {"questions": [question, question, {"question": "?", "relevant": []}]}
+  problems = bench.validate(corpus, truth)
+  for expected in ("d1: duplicate document id", "d2: missing text", "q1: duplicate question id",
+                   "question #3: missing id", "question #3: missing kind", "question #3: no relevant document"):
+    assert expected in problems
+  assert "corpus has no document" in bench.validate({}, truth)
+
+
 def test_metric_arithmetic():
   s = bench.score([1, 2, None, 5])
   assert s["recall@3"] == 0.5 and s["found"] == 3
