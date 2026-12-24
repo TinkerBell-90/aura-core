@@ -272,7 +272,9 @@ def _pick(ordered: list[tuple], ev: _Evidence, rules: _Rules, injected: set, lim
   for rowid, ctype, source, extract in ordered:
     if rowid in injected or source in seen_sources or not _qualifies(rowid, source, ev, rules):
       continue
-    extract = " ".join((extract or "").split())[:170]
+    # masked again on the way out: a store written with redact_secrets=False, or by another writer, holds them in clear.
+    # Before the cut, so a secret split by it cannot slip past the patterns.
+    extract = " ".join(clean(extract or "").split())[:170]
     if not extract:
       continue
     seen_sources.add(source)

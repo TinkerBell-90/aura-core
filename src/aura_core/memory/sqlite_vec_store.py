@@ -389,8 +389,9 @@ class SqliteVecStore:
       where.append("source = ?")
       params.append(filter_source)
     if filter_id_prefix:
-      where.append("id LIKE ?")
-      params.append(filter_id_prefix + "%")
+      # `_` and `%` are ordinary characters of an id, not wildcards
+      where.append("id LIKE ? ESCAPE '\\'")
+      params.append(re.sub(r"([\\%_])", r"\\\1", filter_id_prefix) + "%")
     if filter_rowids is not None:
       if not filter_rowids:
         return []

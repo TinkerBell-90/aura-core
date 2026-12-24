@@ -112,6 +112,18 @@ def test_absence_is_detected_and_not_moved():
   assert conn.execute("SELECT absent_since FROM fact_provenance WHERE fact_id='f1'").fetchone()[0] == first
 
 
+def test_evidence_stays_the_first_captured_text():
+  conn = _db()
+  conn.execute("INSERT INTO chunks VALUES('c1','note','The pump runs at 40 psi',1)")
+  conn.execute("INSERT INTO fact_ledger VALUES('f1','note','pump','40 psi','c1',NULL)")
+  fp.capture_source(conn, "note")
+  conn.execute("UPDATE chunks SET content='Since May the pump runs at 40 psi' WHERE id='c1'")
+  fp.capture_source(conn, "note")
+  fp.reconcile_source(conn, "note")
+  evidence = conn.execute("SELECT evidence FROM fact_provenance WHERE fact_id='f1'").fetchone()[0]
+  assert evidence == "The pump runs at 40 psi"
+
+
 def test_reconcile_links_only_unambiguous_matches():
   conn = _db()
   conn.execute("INSERT INTO chunks VALUES('c1','note','The pump runs at 40 psi',1)")

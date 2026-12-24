@@ -11,6 +11,7 @@ from aura_core.memory.retrieval import (
   prompt_selection,
   semantic_rows,
 )
+from aura_core.memory.secret_redact import MARK
 from aura_core.memory.sqlite_vec_store import SqliteVecStore
 
 EMB = HashingEmbedder(dim=64)
@@ -328,3 +329,15 @@ def test_the_best_ranked_extract_comes_first_and_limit_cuts_the_tail(tmp_path, m
   # c is first on the semantic side and holds every query word: it must lead the fused order.
   assert [p[2] for p in prompt_selection(prompt, "s", db=path, limit=1)] == ["c.md"]
   assert [p[2] for p in prompt_selection(prompt, "s2", db=path, limit=3)][0] == "c.md"
+
+
+def test_an_extract_is_masked_even_when_the_store_holds_it_in_clear(tmp_path):
+  path = tmp_path / "clear.db"
+  store = SqliteVecStore(path, dim=EMB.dim, redact_secrets=False)
+  # built at run time so that no scanner reads a credential in this file
+  secret = "hunter2" + "Sup3rValue"
+  store.add_documents([{"id": "1", "content": f"Harbor wifi router password={secret} under the desk",
+                        "source": "wifi.md"}], EMB, type_="topic")
+  store.close()
+  picked = prompt_selection("where is the harbor wifi router", "s1", db=path)
+  assert picked and secret not in picked[0][3] and MARK in picked[0][3]

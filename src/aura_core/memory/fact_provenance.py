@@ -47,7 +47,11 @@ def _has_chunks(conn: sqlite3.Connection) -> bool:
 
 
 def capture_source(conn: sqlite3.Connection, source: str) -> None:
-  """Snapshot the evidence text of a source's facts BEFORE its chunks are replaced."""
+  """Snapshot the evidence text of a source's facts BEFORE its chunks are replaced.
+
+  The evidence is the FIRST text captured for a fact and is never refreshed: it says what the fact was taken from,
+  even after the note is reworded. Whether the note still states the value today is `absent_since`.
+  """
   if not _has_facts(conn) or not _has_chunks(conn):
     return
   rows = conn.execute(

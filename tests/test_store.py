@@ -395,3 +395,16 @@ def test_upsert_with_a_bad_dimension_in_the_batch_stores_nothing(store):
   with pytest.raises(ValueError):
     store.upsert([good, bad])
   assert store.count() == 0
+
+
+def test_id_prefix_filter_reads_underscore_and_percent_literally(store):
+  emb = HashingEmbedder(dim=store.dim)
+  ids = ["a_1", "ab1", "50%:x", "500:x", "c\\d:1"]
+  store.add_documents([{"id": i, "content": "ferry " + i, "source": "s.md"} for i in ids], emb, type_="topic")
+  query = emb.embed(["ferry"])[0]
+  def found(prefix):
+    return sorted(r["id"] for r in store.search(query, k=10, filter_id_prefix=prefix))
+  assert found("a_") == ["a_1"]
+  assert found("50%") == ["50%:x"]
+  assert found("c\\") == ["c\\d:1"]
+  assert found("A_") == ["a_1"]  # LIKE stays case-insensitive, as before
