@@ -158,7 +158,10 @@ def _connect_ro(db, timeout: float = DB_TIMEOUT) -> sqlite3.Connection:
 def semantic_rows(db, prompt: str, embedder: "Callable[[str], list[float]] | Embedder | None",
                   types: Iterable[str], timing: dict, limit: int = VECTOR_LIMIT) -> list[tuple]:
   """Top `(rowid, type, source, extract)` by vector similarity (`SqliteVecStore.search`, which filters the
-  types BEFORE the k-NN), `[]` when the vector side is unavailable."""
+  types BEFORE the k-NN), `[]` when the vector side is unavailable.
+
+  Extracts are masked again on the way out (a store written with `redact_secrets=False`, or by another writer,
+  holds secrets in clear), on the whole content: cut first, what is left of a secret no longer matches."""
   timing.update(embed_ms=0.0, knn_ms=0.0)
   types = list(_as_types(types))
   if embedder is None or not types or db is None:
@@ -178,7 +181,7 @@ def semantic_rows(db, prompt: str, embedder: "Callable[[str], list[float]] | Emb
   except Exception:
     timing["embed_fallback"] = True
     return []
-  return [(h["rowid"], h["type"], h["source"], (h["content"] or "")[:200]) for h in hits]
+  return [(h["rowid"], h["type"], h["source"], clean(h["content"] or "")[:200]) for h in hits]
 
 
 def _unknown_identifier(conn: sqlite3.Connection, prompt: str, marks: str, type_params: list[str]) -> bool:
@@ -199,6 +202,8 @@ def _keyword_rows(conn: sqlite3.Connection, tokens: list[str], marks: str,
 
   Words are compared folded, as the index matches them: a prompt typed without accents ("ecluse") finds
   accented content through FTS, and must count it as covered too, or the extract is dropped.
+
+  A chunk holding a secret gives the head of its masked text instead of its snippet, which cuts the clear one.
   """
   query = " OR ".join(f'"{t}"' for t in tokens)
   rows = conn.execute(
@@ -209,13 +214,16 @@ def _keyword_rows(conn: sqlite3.Connection, tokens: list[str], marks: str,
     (query, *type_params),
   ).fetchall()
   covers: dict[int, int] = {}
+  masked: dict[int, str] = {}
   if rows:
     wanted = {_fold(t) for t in tokens}
     ph = ",".join("?" * len(rows))
     for rid, content in conn.execute(f"SELECT rowid, content FROM chunks WHERE rowid IN ({ph})",
                                      [r[0] for r in rows]):
       covers[rid] = len(wanted & set(_WORD.findall(_fold(content or ""))))
-  return rows, covers
+      if (safe := clean(content or "")) != (content or ""):
+        masked[rid] = safe[:200]
+  return [(*r[:3], masked.get(r[0], r[3])) for r in rows], covers
 
 
 def _mtimes(conn: sqlite3.Connection, rowids: list[int]) -> dict[int, float]:
@@ -272,9 +280,7 @@ def _pick(ordered: list[tuple], ev: _Evidence, rules: _Rules, injected: set, lim
   for rowid, ctype, source, extract in ordered:
     if rowid in injected or source in seen_sources or not _qualifies(rowid, source, ev, rules):
       continue
-    # masked again on the way out: a store written with redact_secrets=False, or by another writer, holds them in clear.
-    # Before the cut, so a secret split by it cannot slip past the patterns.
-    extract = " ".join(clean(extract or "").split())[:170]
+    extract = " ".join((extract or "").split())[:170]
     if not extract:
       continue
     seen_sources.add(source)

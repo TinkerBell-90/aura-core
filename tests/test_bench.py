@@ -42,6 +42,13 @@ def test_validation_names_missing_fields_and_duplicate_ids():
   assert "corpus has no document" in bench.validate({}, truth)
 
 
+def test_validation_accepts_a_zero_id_and_an_empty_text_but_not_a_gold_string():
+  corpus = {"documents": [{"id": "a", "text": "x"}, {"id": "b", "text": ""}]}
+  question = {"id": 0, "question": "?", "kind": "k", "relevant": ["a"]}
+  assert bench.validate(corpus, {"questions": [question]}) == []
+  assert bench.validate(corpus, {"questions": [{**question, "relevant": "ab"}]}) == ["0: relevant is not a list"]
+
+
 def test_metric_arithmetic():
   s = bench.score([1, 2, None, 5])
   assert s["recall@3"] == 0.5 and s["found"] == 3

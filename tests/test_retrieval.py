@@ -1,8 +1,10 @@
+import contextlib
 import inspect
 import sqlite3
 
 import pytest
 
+from aura_core.memory import retrieval
 from aura_core.memory.embed_engine import HashingEmbedder
 from aura_core.memory.retrieval import (
   EMBED_MAX_CHARS,
@@ -341,3 +343,24 @@ def test_an_extract_is_masked_even_when_the_store_holds_it_in_clear(tmp_path):
   store.close()
   picked = prompt_selection("where is the harbor wifi router", "s1", db=path)
   assert picked and secret not in picked[0][3] and MARK in picked[0][3]
+
+
+def test_a_secret_cut_by_the_extract_window_stays_masked(tmp_path):
+  # snippet() on the keyword side and the 200 characters of the vector side cut the note: masked after the cut, what was
+  # left of the secret no longer matched any pattern.
+  pw = _fake("Xq7pL2", "wzR9kT4m")
+  docs = [{"id": str(n), "source": f"{n}.md",
+           "content": "intro " * 30 + f"password={pw} " + "b " * n + "harbor wifi router " + "tail " * 30}
+          for n in range(12, 24, 2)]
+  # found by the vector side alone, its "@" past the 200th character
+  url = _fake("postgres", "://admin:") + pw + "@db.local"
+  docs.append({"id": "url", "source": "url.md", "content": "Harbor-side notes " + "x" * 154 + " " + url})
+  path = tmp_path / "cut.db"
+  store = SqliteVecStore(path, dim=EMB.dim, redact_secrets=False)
+  store.add_documents(docs, EMB, type_="topic")
+  store.close()
+  rows = semantic_rows(path, "harbor wifi router", EMB, ("topic",), {}, limit=len(docs))
+  assert len(rows) == len(docs) and not any(_leaks(pw, r[3]) for r in rows)
+  with contextlib.closing(retrieval._connect_ro(path)) as conn:
+    found, covers = retrieval._keyword_rows(conn, ["harbor", "wifi", "router"], "(?)", ["topic"])
+  assert found and covers and not any(_leaks(pw, r[3]) for r in found)

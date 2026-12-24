@@ -64,17 +64,23 @@ def validate(corpus: dict, truth: dict) -> list[str]:
     seen = set()
     for i, item in enumerate(items, 1):
       key = item.get("id")
-      name = key or f"{label} #{i}"
-      problems += [f"{name}: missing {f}" for f in fields if not item.get(f)]
-      if key and key in seen:
+      name = f"{label} #{i}" if key in (None, "") else key
+      # absent or empty, not merely false: an id of 0 is one, and an empty text is a valid distractor
+      problems += [f"{name}: missing {f}" for f in fields if item.get(f) is None or (f != "text" and item.get(f) == "")]
+      if key in seen:
         problems.append(f"{name}: duplicate {label} id")
-      seen.add(key)
+      if key not in (None, ""):
+        seen.add(key)
   ids = {d.get("id") for d in documents}
   for i, q in enumerate(questions, 1):
-    name = q.get("id") or f"question #{i}"
-    if not q.get("relevant"):
+    name = f"question #{i}" if q.get("id") in (None, "") else q["id"]
+    gold = q.get("relevant")
+    if not gold:
       problems.append(f"{name}: no relevant document")
-    problems += [f"{name}: unknown document {r}" for r in q.get("relevant") or [] if r not in ids]
+    elif not isinstance(gold, list):  # a string would be matched by substring and inflate the score
+      problems.append(f"{name}: relevant is not a list")
+    else:
+      problems += [f"{name}: unknown document {r}" for r in gold if r not in ids]
   return problems
 
 
